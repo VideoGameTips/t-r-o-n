@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TRON</title>
+<title>Light Cycles</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -73,7 +73,7 @@
 
 <div id="hud">
   <div class="score" id="p1score">P1: 0</div>
-  <div id="title">T R O N</div>
+  <div id="title">L I G H T   C Y C L E S</div>
   <div class="score" id="p2score">P2: 0</div>
 </div>
 <div id="game-wrap">
@@ -202,7 +202,7 @@ function showMenu() {
   scores = { p1:0, p2:0 }; updateHUD();
   overlay.style.display = 'flex';
   overlay.innerHTML = `
-    <h1>TRON</h1>
+    <h1>Light Cycles</h1>
     <div class="mode-select" style="flex-wrap:wrap;max-width:520px;justify-content:center">
       <div class="mode-btn" onclick="startGame('cycles')">
         <span class="mode-key">1</span><span class="mode-name">LIGHT CYCLES</span>
