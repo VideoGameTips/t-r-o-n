@@ -14,6 +14,9 @@
 <meta property="og:description" content="Trail a wall of light and make the other player hit it first. Four modes, two players on one keyboard.">
 <meta property="og:url" content="https://sushigamelab.com/light-cycles/">
 <meta property="og:image" content="https://sushigamelab.com/og-cover.png">
+<!-- the bar of sushigamelab.com: back, rankings, language, account. On any other site there is no such file, and the game plays without. -->
+<script src="/sushi.js" data-game="light-cycles" data-needs="computer"></script>
+<script src="zh.js"></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -29,12 +32,12 @@
   }
   #hud {
     display: flex;
-    gap: 60px;
-    margin-bottom: 12px;
+    gap: clamp(12px, 4.5vw, 60px);
+    height: 48px;      /* as high as the bar of sushigamelab.com, which covers it before a round */
     align-items: center;
   }
   .score {
-    font-size: 28px;
+    font-size: clamp(16px, 3.5vw, 28px);
     font-weight: bold;
     letter-spacing: 4px;
     text-shadow: 0 0 10px currentColor, 0 0 20px currentColor;
@@ -43,24 +46,25 @@
   #p1score { color: #00d4ff; text-align: left; }
   #p2score { color: #ff6600; text-align: right; }
   #title { color: #fff; font-size: 13px; letter-spacing: 8px; text-shadow: 0 0 8px #fff; }
-  #game-wrap { position: relative; }
-  canvas { display: block; border: 1px solid #1a1a2e; box-shadow: 0 0 30px #00d4ff33, 0 0 60px #00d4ff11; }
+  /* 800 x 600, and smaller where the window is: 120px are for the lines above and below */
+  #game-wrap { position: relative; width: min(800px, 100vw, (100vh - 120px) * 4 / 3); container-type: inline-size; }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border: 1px solid #1a1a2e; box-shadow: 0 0 30px #00d4ff33, 0 0 60px #00d4ff11; }
   #overlay {
     position: absolute; top: 0; left: 0; right: 0; bottom: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 16px; color: #fff;
   }
   #overlay h1 {
-    font-size: 64px; letter-spacing: 16px; color: #00d4ff;
+    font-size: min(64px, 8cqw); letter-spacing: .25em; margin-right: -.25em; color: #00d4ff; white-space: nowrap;
     text-shadow: 0 0 20px #00d4ff, 0 0 40px #00d4ff;
     animation: pulse 2s ease-in-out infinite;
   }
   .msg { font-size: 14px; letter-spacing: 4px; color: #aaa; }
-  .sub-msg { font-size: 11px; letter-spacing: 3px; color: #555; }
-  .mode-select { display: flex; gap: 40px; margin: 8px 0; }
+  .sub-msg { font-size: 12px; letter-spacing: 3px; color: #999; }
+  .mode-select { display: flex; gap: min(40px, 4cqw); margin: 8px 0; }
   .mode-btn {
     display: flex; flex-direction: column; align-items: center; gap: 10px;
-    padding: 22px 36px; border: 1px solid #333; cursor: pointer;
+    padding: min(22px, 2.6cqw) min(36px, 4.5cqw); border: 1px solid #333; cursor: pointer;
     transition: all 0.15s; pointer-events: all;
   }
   .mode-btn:hover { border-color: #00d4ff; box-shadow: 0 0 20px #00d4ff44; }
@@ -69,13 +73,13 @@
   .mode-name { font-size: 15px; letter-spacing: 5px; color: #aaa; }
   .winner { font-size: 28px; letter-spacing: 8px; text-shadow: 0 0 15px currentColor, 0 0 30px currentColor; }
   #controls {
-    margin-top: 10px; display: flex; gap: 60px;
-    font-size: 11px; letter-spacing: 2px;
+    margin-top: 10px; display: flex; gap: clamp(16px, 4.5vw, 60px);
+    font-size: 12px; letter-spacing: 2px;
   }
   .ctrl { text-align: center; line-height: 2; }
   .ctrl span { display: block; }
-  .p1c { color: #00d4ff88; }
-  .p2c { color: #ff660088; }
+  .p1c { color: #00d4ffcc; }
+  .p2c { color: #ff6600cc; }
   @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
 </style>
 </head>
@@ -95,77 +99,6 @@
   <div class="ctrl p2c" id="ctrl2"><span>PLAYER 2</span><span>↑ ← ↓ →</span></div>
 </div>
 
-<script>
-// ── Sushi ID: this game's board on sushigamelab.com ─────────────────────────
-// Everything here is optional. Anywhere else, or when the account service is
-// down, nothing is sent, nothing is shown and the game plays as always.
-// How it works: api/README.md in the sushigamelab repository, "For games".
-const sushiBoard = (() => {
-  const GAME = 'light-cycles', BOARD = 'wins', TOO_SHORT = 10000;   // the board refuses rounds under 10 seconds
-  const SITTING = true;      // true: one run can span several rounds, so short rounds are not lost
-  const label = n => [`Player 1: ${n} ${n === 1 ? 'win' : 'wins'}`, `玩家 1 赢了 ${n} 个回合`];          // the score in words: [English, Chinese]
-  const place = () => overlay;
-  let run = null, readyAt = Infinity, screen = 0, best = 0, waiting = false;
-
-  if (/^(sushigamelab\.com|localhost|127\.0\.0\.1)$/.test(location.hostname))
-    document.head.append(Object.assign(document.createElement('script'), { src: '/account.js', onload() { if (waiting) open(); } }));
-
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.style.cssText = 'display:none;pointer-events:auto;border:0;border-radius:8px;padding:11px 20px;font:bold 15px/1.3 system-ui,sans-serif;letter-spacing:0;text-transform:none;width:auto;margin-top:8px';
-  button.onmousedown = event => event.preventDefault();   // keeps the focus off it: Space belongs to the game
-  button.onclick = () => window.SushiID?.open('claim');
-
-  function show(value, { held, weekRank }) {
-    const zh = window.SushiID.lang === 'zh' ? 1 : 0;
-    // With an account the rank is that of the player's best, which may not be this round.
-    const rank = !weekRank ? '' : held ? [` · #${weekRank} this week`, ` · 本周第 ${weekRank} 名`][zh] : [` · you are #${weekRank} this week`, ` · 你现在是本周第 ${weekRank} 名`][zh];
-    button.textContent = label(value)[zh] + rank + (held ? [' — put it on the board', '，点这里上榜'][zh] : '');
-    button.disabled = !held;
-    button.style.background = held ? '#f0c040' : '#1f3b2a';
-    button.style.color = held ? '#111' : '#9fe8b8';
-    button.style.cursor = held ? 'pointer' : 'default';
-    button.style.display = 'block';
-    place().append(button);
-  }
-  function hide() { screen++; button.style.display = 'none'; }
-
-  function open() {               // begins a run; in a sitting, only when none is going
-    if (SITTING && run) return;
-    readyAt = Infinity;
-    waiting = !window.SushiID;    // the round began before the script was there: open() again then
-    if (waiting) return;
-    const mine = run = window.SushiID.startRun(GAME, BOARD);
-    mine.then(() => { if (run === mine) readyAt = performance.now(); });
-  }
-  async function finish(value) {
-    if (SITTING) value = best = Math.max(best, value);
-    if (!run || value < 1) return;
-    const mine = run, now = screen, left = readyAt + TOO_SHORT - performance.now();
-    if (left > 0) {               // in a sitting: try again if the player is still looking at the result by then
-      if (SITTING && left < TOO_SHORT * 2) setTimeout(() => { if (now === screen) finish(value); }, left + 50);
-      return;
-    }
-    run = null;
-    const result = await window.SushiID.finishRun(mine, value);
-    if (!result.ok) return;
-    if (best === value) best = 0;
-    if (now === screen) show(value, result);
-  }
-  window.addEventListener('sgl:claimed', hide);
-
-  // Wins in one sitting. They start over when somebody else signs in.
-  let wins = 0, player = null;
-  window.addEventListener('sgl:authchange', ({ detail }) => {
-    if (detail && player && detail.id !== player) wins = best = 0;
-    if (detail) player = detail.id;
-  });
-  const win = () => finish(++wins);
-  const zero = () => { wins = best = 0; hide(); };
-
-  return { start() { hide(); open(); }, open, finish, hide, win, zero };
-})();
-</script>
 <script>
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
@@ -191,9 +124,10 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keyup', e => keysHeld.delete(e.code));
 
-// The board counts Player 1's wins: whoever signs in sits at W A S D. A round counts only
-// when somebody touched Player 2's keys.
-let p2Played = false;
+// The board counts Player 1's wins in one sitting: whoever signs in sits at W A S D. A round counts
+// only when somebody touched Player 2's keys. Somebody else signs in: they start at none.
+let p2Played = false, wins = 0, player = null;
+addEventListener('sgl:authchange', ({ detail }) => { if (detail && player && detail.id !== player) wins = 0; player = detail?.id || player; });
 const P2_KEYS = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Slash','Period','Comma'];
 
 function onKey(e) {
@@ -247,9 +181,10 @@ function endRound() {
   state = 'dead';
   const a1 = mode==='cycles' ? cycPlayers[0].alive : mode==='disc' ? dwPlayers[0].alive : mode==='plane' ? plPlanes[0].alive : snakes[0].alive;
   const a2 = mode==='cycles' ? cycPlayers[1].alive : mode==='disc' ? dwPlayers[1].alive : mode==='plane' ? plPlanes[1].alive : snakes[1].alive;
-  if (a1 && !a2)      { scores.p1++; showGameOver('PLAYER 1', C.p1); if (p2Played) sushiBoard.win(); }
-  else if (a2 && !a1) { scores.p2++; showGameOver('PLAYER 2', C.p2); }
+  if (a1 && !a2)      { scores.p1++; showGameOver('PLAYER 1 WINS', C.p1); }
+  else if (a2 && !a1) { scores.p2++; showGameOver('PLAYER 2 WINS', C.p2); }
   else                { showGameOver('DRAW', '#ffffff'); }
+  window.Sushi?.over(a1 && !a2 && p2Played ? { wins: ++wins } : {}, { into: overlay });
   updateHUD();
 }
 
@@ -278,7 +213,7 @@ function updateControls() {
 function startGame(m) {
   mode = m; state = 'playing';
   p2Played = false;
-  sushiBoard.start();
+  window.Sushi?.play();
   overlay.style.display = 'none';
   updateControls();
   if (mode === 'cycles' || mode === 'snake') { (mode==='cycles'?initCycles:initSnake)(); lastTick = performance.now(); }
@@ -289,8 +224,9 @@ function startGame(m) {
 function showMenu() {
   state = 'menu'; mode = null;
   scores = { p1:0, p2:0 }; updateHUD();
-  sushiBoard.zero();
-  overlay.style.display = 'flex';
+  wins = 0;
+  window.Sushi?.show();
+  overlay.style.display = 'flex'; overlay.style.background = '';
   overlay.innerHTML = `
     <h1>Light Cycles</h1>
     <div class="mode-select" style="flex-wrap:wrap;max-width:520px;justify-content:center">
@@ -310,10 +246,10 @@ function showMenu() {
     <div class="msg">PRESS 1, 2, 3 OR 4</div>`;
 }
 
-function showGameOver(name, color) {
-  overlay.style.display = 'flex';
+function showGameOver(result, color) {
+  overlay.style.display = 'flex'; overlay.style.background = '#000b';
   overlay.innerHTML = `
-    <div class="winner" style="color:${color}">${name} WINS</div>
+    <div class="winner" style="color:${color}">${result}</div>
     <div class="msg" style="margin-top:8px">SPACE — PLAY AGAIN</div>
     <div class="sub-msg">M — MAIN MENU</div>`;
 }
