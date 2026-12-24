@@ -177,6 +177,7 @@ function onKey(e) {
   if (state === 'playing' && mode === 'plane') {
     if (e.code === 'KeyE')   shootBullet(0);
     if (e.code === 'Slash')  shootBullet(1);
+    if (e.code === 'KeyQ')   fireMissile(0);
     if (e.code === 'Comma')  fireMissile(1);
   }
 }
@@ -213,7 +214,7 @@ const ABOUT = {
     keys: [[['W A S D','MOVE'],['E','THROW'],['Q','AIM']], [['↑ ← ↓ →','MOVE'],['/','THROW'],['.','AIM']]] },
   plane: { key: 3, name: 'PLANE FIGHT', how: 'SHOOT THEM DOWN',
     icon: `<path stroke="${C.p1}" d="m44 44-32 10 8-14-8-12z"/><path stroke="#fff" stroke-dasharray="7 8" d="M52 40 76 28"/><path stroke="${C.p2}" d="m84 16 26-10-5 14 9 10z"/>`,
-    keys: [[['A D','TURN'],['W','FASTER'],['S','BRAKE'],['E','FIRE']], [['← →','TURN'],['↑','FASTER'],['↓','BRAKE'],['/','FIRE'],[',','MISSILE']]] },
+    keys: [[['A D','TURN'],['W','FASTER'],['S','BRAKE'],['E','FIRE'],['Q','MISSILE']], [['← →','TURN'],['↑','FASTER'],['↓','BRAKE'],['/','FIRE'],[',','MISSILE']]] },
   snake: { key: 4, name: 'GRID SNAKE', how: 'EAT LIGHT, GROW, DO NOT CRASH',
     icon: `<path stroke="${C.p1}" stroke-width="9" stroke-dasharray="1 12" d="M10 46h30V20h22"/><path stroke="#fff" stroke-width="9" d="M80 20h.1"/><path stroke="${C.p2}" stroke-width="9" stroke-dasharray="1 12" d="M112 50H86"/>`,
     keys: [[['W A S D','TURN']], [['↑ ← ↓ →','TURN']]] },
