@@ -125,8 +125,9 @@ const keysHeld = new Set();
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;   // Cmd+1 goes to another tab, it does not start a game
   keysHeld.add(e.code);
+  const inMenu = state === 'menu';                  // there Space and Enter press the button that is chosen with Tab
   onKey(e);
-  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','Comma'].includes(e.code)) e.preventDefault();
+  if (!inMenu && ['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Slash','Period','Comma'].includes(e.code)) e.preventDefault();
 });
 document.addEventListener('keyup', e => keysHeld.delete(e.code));
 addEventListener('blur', () => { keysHeld.clear(); pause(); });   // a key let go in another window is never heard of here
