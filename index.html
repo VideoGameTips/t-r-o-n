@@ -113,7 +113,6 @@ const C = { p1:'#00d4ff', p2:'#ff6600', p1d:'#003344', p2d:'#331400', bg:'#05051
 let state = 'menu'; // menu | playing | dead
 let mode = null;    // cycles | disc
 let scores = { p1:0, p2:0 };
-let lastTick = 0;
 
 // ── INPUT ─────────────────────────────────────────────────────────────────────
 const keysHeld = new Set();
@@ -216,9 +215,8 @@ function startGame(m) {
   window.Sushi?.play();
   overlay.style.display = 'none';
   updateControls();
-  if (mode === 'cycles' || mode === 'snake') { (mode==='cycles'?initCycles:initSnake)(); lastTick = performance.now(); }
-  else if (mode === 'disc') initDisc();
-  else initPlane();
+  owed = 0;
+  MODES[mode].init();
 }
 
 function showMenu() {
@@ -255,7 +253,6 @@ function showGameOver(result, color) {
 }
 
 // ── LIGHT CYCLES ──────────────────────────────────────────────────────────────
-const TICK = 80;
 let cycPlayers, cycGrid;
 
 function initCycles() {
@@ -303,7 +300,7 @@ function renderCycles() {
 // ── DISC WARS ─────────────────────────────────────────────────────────────────
 const DW_SPEED = 3.2;
 const DISC_SPD = 8, DISC_RET_SPD = 11;
-const DISC_BOUNCES = 4, DISC_TIME = 5000;
+const DISC_BOUNCES = 4, DISC_TIME = 300; // ticks: 5 seconds
 const P_R = 12, D_R = 7, CATCH_R = 18;
 
 let dwPlayers, dwDiscs;
@@ -314,8 +311,8 @@ function initDisc() {
     { id:2, x:W*.75, y:H/2, faceDx:-1, faceDy:0,  alive:true, color:C.p2, r:P_R },
   ];
   dwDiscs = [
-    { owner:1, x:W*.25, y:H/2, dx:0,dy:0, active:false, returning:false, bounces:0, t0:0, trail:[], rot:0, color:C.p1 },
-    { owner:2, x:W*.75, y:H/2, dx:0,dy:0, active:false, returning:false, bounces:0, t0:0, trail:[], rot:0, color:C.p2 },
+    { owner:1, x:W*.25, y:H/2, dx:0,dy:0, active:false, returning:false, bounces:0, age:0, trail:[], rot:0, color:C.p1 },
+    { owner:2, x:W*.75, y:H/2, dx:0,dy:0, active:false, returning:false, bounces:0, age:0, trail:[], rot:0, color:C.p2 },
   ];
 }
 
@@ -331,7 +328,7 @@ function throwDisc(idx) {
   d.active=true; d.returning=false; d.bounces=0; d.trail=[]; d.rot=0;
   d.x=p.x; d.y=p.y;
   d.dx=p.faceDx*DISC_SPD; d.dy=p.faceDy*DISC_SPD;
-  d.t0=Date.now();
+  d.age=0;
 }
 
 function moveDWPlayer(p) {
@@ -362,7 +359,7 @@ function stepDisc(d, p) {
     const ex=p.x-d.x, ey=p.y-d.y, dist=Math.sqrt(ex*ex+ey*ey);
     if (dist<CATCH_R) { d.active=false; d.trail=[]; return; }
     d.dx=(ex/dist)*DISC_RET_SPD; d.dy=(ey/dist)*DISC_RET_SPD;
-  } else if (Date.now()-d.t0 > DISC_TIME) {
+  } else if (++d.age > DISC_TIME) {
     d.returning=true;
   } else {
     // Curve toward opponent
@@ -752,27 +749,25 @@ function renderSnake() {
 }
 
 // ── GAME LOOP ─────────────────────────────────────────────────────────────────
+// every: how much time one tick stands for. The screen may show 60, 120 or 144 pictures a second, the game is as fast on all.
+const MODES = {
+  cycles: { init: initCycles, tick: tickCycles, draw: renderCycles, every: 1000/12 },
+  disc:   { init: initDisc,   tick: tickDisc,   draw: renderDisc,   every: 1000/60 },
+  plane:  { init: initPlane,  tick: tickPlane,  draw: renderPlane,  every: 1000/60 },
+  snake:  { init: initSnake,  tick: tickSnake,  draw: renderSnake,  every: 1000/12 },
+};
+let lastFrame = 0, owed = 0;   // owed: time that went by and was not played yet
+
 function gameLoop(ts) {
   requestAnimationFrame(gameLoop);
-  if (state==='playing') {
-    if (mode==='cycles') {
-      if (ts-lastTick>=TICK) { lastTick=ts; tickCycles(); }
-      renderCycles();
-    } else if (mode==='disc') {
-      tickDisc(); renderDisc();
-    } else if (mode==='plane') {
-      tickPlane(); renderPlane();
-    } else if (mode==='snake') {
-      if (ts-lastTick>=TICK) { lastTick=ts; tickSnake(); }
-      renderSnake();
-    }
-  } else {
-    if (mode==='cycles'&&cycPlayers) renderCycles();
-    else if (mode==='disc'&&dwPlayers) renderDisc();
-    else if (mode==='plane'&&plPlanes) renderPlane();
-    else if (mode==='snake'&&snakes) renderSnake();
-    else { ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H); }
+  const passed = Math.min(ts - lastFrame, 100); lastFrame = ts;   // after a hiccup the game goes on where it was
+  const m = MODES[mode];
+  if (!m) { ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H); return; }
+  if (state === 'playing') {
+    owed += passed;
+    while (owed >= m.every - 0.5 && state === 'playing') { owed -= m.every; m.tick(); }
   }
+  m.draw();
 }
 
 showMenu();
