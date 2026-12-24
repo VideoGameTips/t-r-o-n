@@ -117,11 +117,13 @@ let scores = { p1:0, p2:0 };
 // ── INPUT ─────────────────────────────────────────────────────────────────────
 const keysHeld = new Set();
 document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;   // Cmd+1 goes to another tab, it does not start a game
   keysHeld.add(e.code);
   onKey(e);
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','Comma'].includes(e.code)) e.preventDefault();
 });
 document.addEventListener('keyup', e => keysHeld.delete(e.code));
+addEventListener('blur', () => keysHeld.clear());   // a key let go in another window is never heard of here
 
 // The board counts Player 1's wins in one sitting: whoever signs in sits at W A S D. A round counts
 // only when somebody touched Player 2's keys. Somebody else signs in: they start at none.
@@ -129,13 +131,19 @@ let p2Played = false, wins = 0, player = null;
 addEventListener('sgl:authchange', ({ detail }) => { if (detail && player && detail.id !== player) wins = 0; player = detail?.id || player; });
 const P2_KEYS = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Slash','Period','Comma'];
 
+const TURNS = { KeyW:[1,0,-1], KeyS:[1,0,1], KeyA:[1,-1,0], KeyD:[1,1,0], ArrowUp:[2,0,-1], ArrowDown:[2,0,1], ArrowLeft:[2,-1,0], ArrowRight:[2,1,0] };
+// Two quick turns come one after the other, a tick each. Nobody can turn straight back into their own light.
+function turn(p, dx, dy) {
+  const now = p.turns.at(-1) || p;
+  if ((dx && now.dx) || (dy && now.dy) || p.turns.length > 1) return;
+  p.turns.push({ dx, dy });
+}
+
 function onKey(e) {
   if (state === 'playing' && P2_KEYS.includes(e.code)) p2Played = true;
   if (state === 'menu') {
-    if (e.code === 'Digit1') startGame('cycles');
-    if (e.code === 'Digit2') startGame('disc');
-    if (e.code === 'Digit3') startGame('plane');
-    if (e.code === 'Digit4') startGame('snake');
+    const m = { 1:'cycles', 2:'disc', 3:'plane', 4:'snake' }[/^(Digit|Numpad)(\d)$/.exec(e.code)?.[2]];
+    if (m) startGame(m);
     return;
   }
   if (state === 'dead') {
@@ -144,15 +152,8 @@ function onKey(e) {
     return;
   }
   if (state === 'playing' && (mode === 'cycles' || mode === 'snake')) {
-    const [p1,p2] = mode==='cycles' ? cycPlayers : snakes;
-    if (e.code==='KeyW' && p1.dy!==1)  { p1.ndx=0;  p1.ndy=-1; }
-    if (e.code==='KeyS' && p1.dy!==-1) { p1.ndx=0;  p1.ndy=1;  }
-    if (e.code==='KeyA' && p1.dx!==1)  { p1.ndx=-1; p1.ndy=0;  }
-    if (e.code==='KeyD' && p1.dx!==-1) { p1.ndx=1;  p1.ndy=0;  }
-    if (e.code==='ArrowUp'    && p2.dy!==1)  { p2.ndx=0;  p2.ndy=-1; }
-    if (e.code==='ArrowDown'  && p2.dy!==-1) { p2.ndx=0;  p2.ndy=1;  }
-    if (e.code==='ArrowLeft'  && p2.dx!==1)  { p2.ndx=-1; p2.ndy=0;  }
-    if (e.code==='ArrowRight' && p2.dx!==-1) { p2.ndx=1;  p2.ndy=0;  }
+    const [p1,p2] = mode==='cycles' ? cycPlayers : snakes, t = TURNS[e.code];
+    if (t) turn(t[0]===1 ? p1 : p2, t[1], t[2]);
   }
   if (state === 'playing' && mode === 'disc') {
     if (e.code === 'KeyE')   throwDisc(0);
@@ -258,14 +259,14 @@ let cycPlayers, cycGrid;
 function initCycles() {
   cycGrid = new Uint8Array(COLS * ROWS);
   cycPlayers = [
-    { id:1, x:Math.floor(COLS*.25), y:Math.floor(ROWS/2), dx:1,dy:0,ndx:1,ndy:0, alive:true, color:C.p1, dark:C.p1d },
-    { id:2, x:Math.floor(COLS*.75), y:Math.floor(ROWS/2), dx:-1,dy:0,ndx:-1,ndy:0, alive:true, color:C.p2, dark:C.p2d },
+    { id:1, x:Math.floor(COLS*.25), y:Math.floor(ROWS/2), dx:1,dy:0, turns:[], alive:true, color:C.p1, dark:C.p1d },
+    { id:2, x:Math.floor(COLS*.75), y:Math.floor(ROWS/2), dx:-1,dy:0, turns:[], alive:true, color:C.p2, dark:C.p2d },
   ];
   for (const p of cycPlayers) cycGrid[p.y*COLS+p.x] = p.id;
 }
 
 function tickCycles() {
-  for (const p of cycPlayers) { p.dx=p.ndx; p.dy=p.ndy; }
+  for (const p of cycPlayers) Object.assign(p, p.turns.shift());
   for (const p of cycPlayers) { if (p.alive) { p.x+=p.dx; p.y+=p.dy; } }
   const dead = [];
   for (const p of cycPlayers) {
@@ -673,9 +674,9 @@ let snakes, snakeBits;
 function initSnake() {
   const mid = Math.floor(ROWS/2);
   snakes = [
-    { id:1, alive:true, color:C.p1, dark:C.p1d, dx:1,dy:0,ndx:1,ndy:0,
+    { id:1, alive:true, color:C.p1, dark:C.p1d, dx:1,dy:0, turns:[],
       cells: [{x:26,y:mid},{x:25,y:mid},{x:24,y:mid}] },
-    { id:2, alive:true, color:C.p2, dark:C.p2d, dx:-1,dy:0,ndx:-1,ndy:0,
+    { id:2, alive:true, color:C.p2, dark:C.p2d, dx:-1,dy:0, turns:[],
       cells: [{x:73,y:mid},{x:74,y:mid},{x:75,y:mid}] },
   ];
   snakeBits = [];
@@ -694,7 +695,7 @@ function spawnBit() {
 
 function tickSnake() {
   if (state!=='playing') return;
-  for (const s of snakes) { s.dx=s.ndx; s.dy=s.ndy; }
+  for (const s of snakes) Object.assign(s, s.turns.shift());
   const next = snakes.map(s => ({x:s.cells[0].x+s.dx, y:s.cells[0].y+s.dy}));
 
   for (let i=0;i<2;i++) {
